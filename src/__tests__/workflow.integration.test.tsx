@@ -1,0 +1,45 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axe from 'axe-core';
+import { describe, expect, it } from 'vitest';
+import { AirAwareWorkspace } from '@/components/AirAwareWorkspace';
+
+describe('TC-13: Main Recommendation Workflow & Accessibility Integration', () => {
+  it('updates recommendations dynamically across scenarios, validates manual AQI, and passes axe accessibility checks', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<AirAwareWorkspace disableInitialFetch />);
+
+    // 1. Load Scenario 1: High Outdoor Pollution (AQI 186, Windows Open, Purifier, Elderly)
+    await user.click(screen.getByRole('button', { name: /1\. high outdoor pollution/i }));
+    expect(
+      screen.getByText(/^close windows temporarily and turn on your air purifier$/i)
+    ).toBeInTheDocument();
+
+    // 2. Toggle Cooking indoors -> safety override activates immediately
+    await user.click(screen.getByText('Cooking'));
+    expect(
+      screen.getByText(/^control cooking fumes and run exhaust ventilation$/i)
+    ).toBeInTheDocument();
+
+    // 3. Load Scenario 2: Air Improved -> displays Plan Updated delta banner
+    await user.click(screen.getByRole('button', { name: /2\. air improved/i }));
+    expect(
+      screen.getByText(/^open windows now to ventilate and pause your air purifier$/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/plan updated:/i)).toBeInTheDocument();
+
+    // 4. Enter invalid Manual AQI -> accessible role="alert" error displayed
+    const manualInput = screen.getByLabelText(/manual \/ demo outdoor aqi/i);
+    await user.clear(manualInput);
+    await user.type(manualInput, '650');
+    expect(screen.getByRole('alert')).toHaveTextContent(/0–500/i);
+
+    // Restore valid AQI before axe scan
+    await user.clear(manualInput);
+    await user.type(manualInput, '42');
+
+    // 5. Run axe-core automated accessibility scan (0 violations required)
+    const axeResults = await axe.run(container);
+    expect(axeResults.violations).toEqual([]);
+  });
+});
