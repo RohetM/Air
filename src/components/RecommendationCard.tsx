@@ -39,6 +39,7 @@ const URGENCY_META: Record<
   },
 };
 
+/** Displays the primary action recommendation, urgency badge, confidence, and plan-change delta. */
 export function RecommendationCard({
   recommendation,
   onAskAiSummary,

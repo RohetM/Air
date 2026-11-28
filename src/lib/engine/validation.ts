@@ -29,6 +29,12 @@ const ALLOWED_TIME_OF_DAY: ReadonlySet<TimeOfDay> = new Set([
 ]);
 
 const CITY_PATTERN = /^[a-zA-Z0-9\s,.\-']+$/;
+const MIN_AQI = 0;
+const MAX_AQI = 500;
+const MIN_CITY_LENGTH = 2;
+const MAX_CITY_LENGTH = 80;
+const MAX_QUESTION_LENGTH = 500;
+const DEFAULT_LOCAL_TIME = '12:00';
 
 /**
  * Validates an AQI input against the US EPA 0–500 integer scale.
@@ -47,7 +53,7 @@ export function validateAqiValue(raw: unknown): ValidationResult<number> {
     return { valid: false, error: 'AQI must be a whole number between 0 and 500.' };
   }
 
-  if (numeric < 0 || numeric > 500) {
+  if (numeric < MIN_AQI || numeric > MAX_AQI) {
     return { valid: false, error: 'AQI must stay within the US EPA 0–500 range.' };
   }
 
@@ -62,7 +68,7 @@ export function validateCityQuery(raw: unknown): ValidationResult<string> {
     return { valid: false, error: 'City name is required.' };
   }
   const trimmed = raw.trim().replace(/\s+/g, ' ');
-  if (trimmed.length < 2 || trimmed.length > 80) {
+  if (trimmed.length < MIN_CITY_LENGTH || trimmed.length > MAX_CITY_LENGTH) {
     return { valid: false, error: 'Enter a city name between 2 and 80 characters.' };
   }
   if (!CITY_PATTERN.test(trimmed)) {
@@ -85,7 +91,7 @@ export function validateUserQuestion(raw: unknown): ValidationResult<string> {
   if (trimmed.length === 0) {
     return { valid: false, error: 'Please enter a question for the assistant.' };
   }
-  if (trimmed.length > 500) {
+  if (trimmed.length > MAX_QUESTION_LENGTH) {
     return { valid: false, error: 'Please keep questions under 500 characters.' };
   }
   return { valid: true, value: trimmed };
@@ -145,7 +151,7 @@ export function validateHouseholdContext(raw: unknown): ValidationResult<Househo
   const localTime =
     typeof candidate.localTime === 'string' && candidate.localTime.trim()
       ? candidate.localTime.trim()
-      : '12:00';
+      : DEFAULT_LOCAL_TIME;
 
   const timeOfDay =
     typeof candidate.timeOfDay === 'string' &&

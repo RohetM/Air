@@ -15,6 +15,7 @@ interface HeaderBarProps {
   onSelectScenario: (scenario: DemoScenario) => void;
 }
 
+/** Top navigation bar with city AQI lookup, Live/Manual mode switch, and demo scenarios. */
 export function HeaderBar({
   cityInput,
   onCitySearch,

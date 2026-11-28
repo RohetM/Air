@@ -23,6 +23,7 @@ const ORIGIN_LABELS: Record<AirQualityState['origin'], string> = {
   unavailable: 'Data Unavailable',
 };
 
+/** Displays current outdoor AQI, US EPA category badge, pollutants, source, and manual AQI input. */
 export function AqiSummaryCard({
   airQuality,
   isManualMode,

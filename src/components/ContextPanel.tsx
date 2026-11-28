@@ -12,6 +12,14 @@ interface ContextPanelProps {
   onChange: (next: HouseholdContext) => void;
 }
 
+interface BinaryToggleFieldsetProps {
+  legend: string;
+  value: boolean;
+  trueLabel: string;
+  falseLabel: string;
+  onSelect: (nextValue: boolean) => void;
+}
+
 const VULNERABILITY_OPTIONS: Array<{ id: Vulnerability; label: string }> = [
   { id: 'children', label: 'Children' },
   { id: 'elderly', label: 'Elderly' },
@@ -31,6 +39,52 @@ const TIME_SLOTS: Array<{ id: TimeOfDay; label: string; sampleTime: string }> = 
   { id: 'night', label: 'Night', sampleTime: '22:30' },
 ];
 
+const BINARY_BUTTON_BASE = 'rounded-lg border px-3 py-2 text-sm font-semibold transition';
+const BINARY_BUTTON_ACTIVE = 'border-sky-800 bg-sky-800 text-white';
+const BINARY_BUTTON_INACTIVE = 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50';
+
+function BinaryToggleFieldset({
+  legend,
+  value,
+  trueLabel,
+  falseLabel,
+  onSelect,
+}: BinaryToggleFieldsetProps) {
+  return (
+    <fieldset>
+      <legend className="text-xs font-bold uppercase tracking-wide text-slate-700">
+        {legend}
+      </legend>
+      <div className="mt-1.5 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          aria-pressed={value}
+          onClick={() => onSelect(true)}
+          className={`${BINARY_BUTTON_BASE} ${
+            value ? BINARY_BUTTON_ACTIVE : BINARY_BUTTON_INACTIVE
+          }`}
+        >
+          {trueLabel}
+        </button>
+        <button
+          type="button"
+          aria-pressed={!value}
+          onClick={() => onSelect(false)}
+          className={`${BINARY_BUTTON_BASE} ${
+            !value ? BINARY_BUTTON_ACTIVE : BINARY_BUTTON_INACTIVE
+          }`}
+        >
+          {falseLabel}
+        </button>
+      </div>
+    </fieldset>
+  );
+}
+
+/**
+ * Interactive household context form for window status, purifier availability,
+ * vulnerabilities, indoor activity, ventilation need, and time of day.
+ */
 export function ContextPanel({ context, onChange }: ContextPanelProps) {
   function toggleVulnerability(item: Vulnerability) {
     const exists = context.vulnerabilities.includes(item);
@@ -59,69 +113,21 @@ export function ContextPanel({ context, onChange }: ContextPanelProps) {
 
       <div className="mt-4 space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <fieldset>
-            <legend className="text-xs font-bold uppercase tracking-wide text-slate-700">
-              Window Status
-            </legend>
-            <div className="mt-1.5 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                aria-pressed={context.windowsOpen}
-                onClick={() => onChange({ ...context, windowsOpen: true })}
-                className={`rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-                  context.windowsOpen
-                    ? 'border-sky-800 bg-sky-800 text-white'
-                    : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
-                }`}
-              >
-                Open
-              </button>
-              <button
-                type="button"
-                aria-pressed={!context.windowsOpen}
-                onClick={() => onChange({ ...context, windowsOpen: false })}
-                className={`rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-                  !context.windowsOpen
-                    ? 'border-sky-800 bg-sky-800 text-white'
-                    : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
-                }`}
-              >
-                Closed
-              </button>
-            </div>
-          </fieldset>
+          <BinaryToggleFieldset
+            legend="Window Status"
+            value={context.windowsOpen}
+            trueLabel="Open"
+            falseLabel="Closed"
+            onSelect={(windowsOpen) => onChange({ ...context, windowsOpen })}
+          />
 
-          <fieldset>
-            <legend className="text-xs font-bold uppercase tracking-wide text-slate-700">
-              Air Purifier
-            </legend>
-            <div className="mt-1.5 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                aria-pressed={context.purifierAvailable}
-                onClick={() => onChange({ ...context, purifierAvailable: true })}
-                className={`rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-                  context.purifierAvailable
-                    ? 'border-sky-800 bg-sky-800 text-white'
-                    : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
-                }`}
-              >
-                Available
-              </button>
-              <button
-                type="button"
-                aria-pressed={!context.purifierAvailable}
-                onClick={() => onChange({ ...context, purifierAvailable: false })}
-                className={`rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-                  !context.purifierAvailable
-                    ? 'border-sky-800 bg-sky-800 text-white'
-                    : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
-                }`}
-              >
-                Unavailable
-              </button>
-            </div>
-          </fieldset>
+          <BinaryToggleFieldset
+            legend="Air Purifier"
+            value={context.purifierAvailable}
+            trueLabel="Available"
+            falseLabel="Unavailable"
+            onSelect={(purifierAvailable) => onChange({ ...context, purifierAvailable })}
+          />
         </div>
 
         <fieldset>
@@ -197,37 +203,13 @@ export function ContextPanel({ context, onChange }: ContextPanelProps) {
         </fieldset>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <fieldset>
-            <legend className="text-xs font-bold uppercase tracking-wide text-slate-700">
-              Ventilation Need
-            </legend>
-            <div className="mt-1.5 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                aria-pressed={context.ventilationNeeded}
-                onClick={() => onChange({ ...context, ventilationNeeded: true })}
-                className={`rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-                  context.ventilationNeeded
-                    ? 'border-sky-800 bg-sky-800 text-white'
-                    : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
-                }`}
-              >
-                Needed
-              </button>
-              <button
-                type="button"
-                aria-pressed={!context.ventilationNeeded}
-                onClick={() => onChange({ ...context, ventilationNeeded: false })}
-                className={`rounded-lg border px-3 py-2 text-sm font-semibold transition ${
-                  !context.ventilationNeeded
-                    ? 'border-sky-800 bg-sky-800 text-white'
-                    : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
-                }`}
-              >
-                Not needed
-              </button>
-            </div>
-          </fieldset>
+          <BinaryToggleFieldset
+            legend="Ventilation Need"
+            value={context.ventilationNeeded}
+            trueLabel="Needed"
+            falseLabel="Not needed"
+            onSelect={(ventilationNeeded) => onChange({ ...context, ventilationNeeded })}
+          />
 
           <fieldset>
             <legend className="text-xs font-bold uppercase tracking-wide text-slate-700">

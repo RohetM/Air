@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { validateAndSanitizeAiResponse } from '@/lib/ai/outputValidator';
-import { AI_SYSTEM_PROMPT, buildAiContextPayload, buildUserPromptMessage } from '@/lib/ai/promptBuilder';
+import {
+  AI_SYSTEM_PROMPT,
+  buildAiContextPayload,
+  buildUserPromptMessage,
+} from '@/lib/ai/promptBuilder';
 import { evaluateRecommendation } from '@/lib/engine/decisionEngine';
 import { classifyUsEpaAqi } from '@/lib/engine/epaStandards';
 import { buildDeterministicChatReply } from '@/lib/engine/fallbackResponder';
-import type { AirQualityState } from '@/lib/engine/types';
+import type { AIContextPayload, AirQualityState } from '@/lib/engine/types';
 import {
   validateAqiValue,
   validateHouseholdContext,
@@ -20,10 +24,17 @@ const RATE_MAX_REQUESTS = 25;
 const GEMINI_TIMEOUT_MS = 15_000;
 /** Maximum tokens the model may emit in one assistant response. */
 const GEMINI_MAX_OUTPUT_TOKENS = 1_200;
+/** Sampling temperature kept low to preserve grounded, deterministic explanations. */
+const GEMINI_TEMPERATURE = 0.3;
 /** Default model when GEMINI_MODEL env var is absent. */
 const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite';
+/** Gemini REST API base URL. */
+const GEMINI_API_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 /** Sentinel that indicates no real key has been configured. */
 const PLACEHOLDER_API_KEY = 'your_gemini_api_key_here';
+/** Maximum characters retained for untrusted string metadata labels. */
+const MAX_LABEL_LENGTH = 100;
+const DEFAULT_CLIENT_KEY = 'local-demo';
 
 const requestLog = new Map<string, number[]>();
 
@@ -39,6 +50,24 @@ function isRateLimited(clientKey: string, nowMs: number = Date.now()): boolean {
   timestamps.push(nowMs);
   requestLog.set(clientKey, timestamps);
   return false;
+}
+
+function jsonError(status: number, errorCode: string, message: string) {
+  return NextResponse.json({ ok: false, errorCode, message }, { status });
+}
+
+function fallbackJsonResponse(payload: AIContextPayload) {
+  return NextResponse.json({
+    ok: true,
+    mode: 'fallback',
+    reply: buildDeterministicChatReply(payload),
+  });
+}
+
+function sanitizeLabel(raw: unknown, fallback: string): string {
+  if (typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  return trimmed ? trimmed.slice(0, MAX_LABEL_LENGTH) : fallback;
 }
 
 /** Parses and type-narrows the raw `airQuality` field from an assistant request body. */
@@ -69,14 +98,8 @@ function parseAirQualityBody(raw: unknown): AirQualityState | null {
     pm25: typeof candidate.pm25 === 'number' ? candidate.pm25 : null,
     pm10: typeof candidate.pm10 === 'number' ? candidate.pm10 : null,
     origin,
-    sourceName:
-      typeof candidate.sourceName === 'string' && candidate.sourceName.trim()
-        ? candidate.sourceName.trim().slice(0, 100)
-        : 'Unknown source',
-    locationLabel:
-      typeof candidate.locationLabel === 'string' && candidate.locationLabel.trim()
-        ? candidate.locationLabel.trim().slice(0, 100)
-        : 'Selected area',
+    sourceName: sanitizeLabel(candidate.sourceName, 'Unknown source'),
+    locationLabel: sanitizeLabel(candidate.locationLabel, 'Selected area'),
     updatedAt: typeof candidate.updatedAt === 'string' ? candidate.updatedAt : null,
     isStale: Boolean(candidate.isStale),
   };
@@ -90,6 +113,7 @@ interface GeminiResponse {
   }>;
 }
 
+/** Calls the server-side Gemini REST API with a bounded timeout; returns null on failure. */
 async function callGeminiApi(
   apiKey: string,
   model: string,
@@ -98,7 +122,7 @@ async function callGeminiApi(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
   try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    const endpoint = `${GEMINI_API_BASE_URL}/${encodeURIComponent(
       model
     )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
@@ -117,7 +141,7 @@ async function callGeminiApi(
           },
         ],
         generationConfig: {
-          temperature: 0.3,
+          temperature: GEMINI_TEMPERATURE,
           maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
         },
       }),
@@ -133,50 +157,39 @@ async function callGeminiApi(
   }
 }
 
+/**
+ * Generates a context-grounded assistant reply using Gemini when configured,
+ * falling back cleanly to deterministic 5-part explanations on key absence, error, or unsafe output.
+ */
 export async function POST(request: NextRequest) {
   const clientIp =
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'local-demo';
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? DEFAULT_CLIENT_KEY;
 
   let body: unknown;
   try {
     body = await request.json();
   } catch {
-    return NextResponse.json(
-      { ok: false, errorCode: 'INVALID_JSON', message: 'Invalid JSON request body.' },
-      { status: 400 }
-    );
+    return jsonError(400, 'INVALID_JSON', 'Invalid JSON request body.');
   }
 
   if (!body || typeof body !== 'object') {
-    return NextResponse.json(
-      { ok: false, errorCode: 'INVALID_PAYLOAD', message: 'Request payload must be an object.' },
-      { status: 400 }
-    );
+    return jsonError(400, 'INVALID_PAYLOAD', 'Request payload must be an object.');
   }
 
   const record = body as Record<string, unknown>;
   const questionCheck = validateUserQuestion(record.userQuestion);
   if (!questionCheck.valid) {
-    return NextResponse.json(
-      { ok: false, errorCode: 'INVALID_QUESTION', message: questionCheck.error },
-      { status: 400 }
-    );
+    return jsonError(400, 'INVALID_QUESTION', questionCheck.error);
   }
 
   const contextCheck = validateHouseholdContext(record.householdContext);
   if (!contextCheck.valid) {
-    return NextResponse.json(
-      { ok: false, errorCode: 'INVALID_CONTEXT', message: contextCheck.error },
-      { status: 400 }
-    );
+    return jsonError(400, 'INVALID_CONTEXT', contextCheck.error);
   }
 
   const airQuality = parseAirQualityBody(record.airQuality);
   if (!airQuality) {
-    return NextResponse.json(
-      { ok: false, errorCode: 'INVALID_AQI_STATE', message: 'Invalid outdoor AQI payload.' },
-      { status: 400 }
-    );
+    return jsonError(400, 'INVALID_AQI_STATE', 'Invalid outdoor AQI payload.');
   }
 
   // Always recompute authoritative decision server-side so clients cannot spoof safety rules.
@@ -192,11 +205,7 @@ export async function POST(request: NextRequest) {
   const isPlaceholderKey = !apiKey || apiKey === PLACEHOLDER_API_KEY;
 
   if (isPlaceholderKey || isRateLimited(clientIp)) {
-    return NextResponse.json({
-      ok: true,
-      mode: 'fallback',
-      reply: buildDeterministicChatReply(payload),
-    });
+    return fallbackJsonResponse(payload);
   }
 
   const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
@@ -204,11 +213,7 @@ export async function POST(request: NextRequest) {
   const validated = validateAndSanitizeAiResponse(rawAiText, payload);
 
   if (!validated.valid) {
-    return NextResponse.json({
-      ok: true,
-      mode: 'fallback',
-      reply: buildDeterministicChatReply(payload),
-    });
+    return fallbackJsonResponse(payload);
   }
 
   return NextResponse.json({

@@ -6,6 +6,7 @@ interface ReasoningPanelProps {
   recommendation: RecommendationOutput;
 }
 
+/** Displays ordered action steps, safety trade-off callouts, decision factors, and limitations. */
 export function ReasoningPanel({ recommendation }: ReasoningPanelProps) {
   return (
     <section

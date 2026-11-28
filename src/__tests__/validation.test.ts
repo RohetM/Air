@@ -4,6 +4,7 @@ import { buildAiContextPayload } from '@/lib/ai/promptBuilder';
 import { evaluateRecommendation } from '@/lib/engine/decisionEngine';
 import { classifyUsEpaAqi } from '@/lib/engine/epaStandards';
 import {
+  deriveTimeOfDay,
   validateAqiValue,
   validateCityQuery,
   validateHouseholdContext,
@@ -99,6 +100,54 @@ describe('Validation & AI Output Guardrails', () => {
     expect(clean.valid).toBe(true);
     if (clean.valid) {
       expect(clean.sanitizedText).not.toContain('<script>');
+    }
+
+    expect(validateAndSanitizeAiResponse(123, payload).valid).toBe(false);
+    expect(validateAndSanitizeAiResponse('Too short', payload).valid).toBe(false);
+    expect(validateAndSanitizeAiResponse('a'.repeat(2501), payload).valid).toBe(false);
+    expect(
+      validateAndSanitizeAiResponse('I diagnose you with seasonal asthma.', payload).valid
+    ).toBe(false);
+  });
+
+  it('derives time-of-day buckets and rejects malformed household context shapes', () => {
+    expect(deriveTimeOfDay('08:15')).toBe('morning');
+    expect(deriveTimeOfDay('13:30')).toBe('midday');
+    expect(deriveTimeOfDay('19:00')).toBe('evening');
+    expect(deriveTimeOfDay('23:45')).toBe('night');
+    expect(deriveTimeOfDay('invalid')).toBe('midday');
+
+    expect(validateHouseholdContext(null).valid).toBe(false);
+    expect(
+      validateHouseholdContext({
+        windowsOpen: 'yes',
+        purifierAvailable: false,
+        ventilationNeeded: false,
+        indoorActivity: 'none',
+        vulnerabilities: [],
+      }).valid
+    ).toBe(false);
+    expect(
+      validateHouseholdContext({
+        windowsOpen: true,
+        purifierAvailable: false,
+        ventilationNeeded: false,
+        indoorActivity: 'painting',
+        vulnerabilities: [],
+      }).valid
+    ).toBe(false);
+
+    const deduped = validateHouseholdContext({
+      windowsOpen: true,
+      purifierAvailable: false,
+      ventilationNeeded: false,
+      indoorActivity: 'none',
+      vulnerabilities: ['children', 'children'],
+    });
+    expect(deduped.valid).toBe(true);
+    if (deduped.valid) {
+      expect(deduped.value.vulnerabilities).toEqual(['children']);
+      expect(deduped.value.localTime).toBe('12:00');
     }
   });
 });

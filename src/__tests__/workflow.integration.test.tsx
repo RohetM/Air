@@ -1,10 +1,13 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AirAwareWorkspace } from '@/components/AirAwareWorkspace';
 
 describe('TC-13: Main Recommendation Workflow & Accessibility Integration', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
   it('updates recommendations dynamically across scenarios, validates manual AQI, and passes axe accessibility checks', async () => {
     const user = userEvent.setup();
     const { container } = render(<AirAwareWorkspace disableInitialFetch />);
@@ -41,5 +44,39 @@ describe('TC-13: Main Recommendation Workflow & Accessibility Integration', () =
     // 5. Run axe-core automated accessibility scan (0 violations required)
     const axeResults = await axe.run(container);
     expect(axeResults.violations).toEqual([]);
+  });
+
+  it('submits assistant prompt with structured context and validates city search input', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          ok: true,
+          mode: 'genai',
+          reply: '**Direct Recommendation:** Use your exterior-vented kitchen range hood right now.',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    render(<AirAwareWorkspace disableInitialFetch />);
+
+    // Validate city search input guardrails
+    const cityInput = screen.getByLabelText(/city name for outdoor aqi/i);
+    await user.clear(cityInput);
+    await user.type(cityInput, '!');
+    await user.click(screen.getByRole('button', { name: /check live aqi/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/2 and 80 characters/i);
+
+    // Load Scenario 3 and ask the assistant
+    await user.click(screen.getByRole('button', { name: /3\. cooking indoors/i }));
+    await user.click(
+      screen.getByRole('button', { name: /what should i change if someone is cooking\?/i })
+    );
+
+    expect(await screen.findByText(/GenAI \(Gemini\)/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Use your exterior-vented kitchen range hood right now\./i)
+    ).toBeInTheDocument();
   });
 });

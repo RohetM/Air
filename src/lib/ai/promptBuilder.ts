@@ -43,6 +43,7 @@ export function buildAiContextPayload(
   };
 }
 
+/** Formats the structured context JSON and user question into the Gemini user message. */
 export function buildUserPromptMessage(payload: AIContextPayload): string {
   return `CONTEXT JSON:\n${JSON.stringify(
     {

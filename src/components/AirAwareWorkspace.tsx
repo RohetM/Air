@@ -23,6 +23,25 @@ interface AirAwareWorkspaceProps {
   disableInitialFetch?: boolean;
 }
 
+const DEFAULT_CITY = 'Bengaluru';
+const DEFAULT_MANUAL_AQI_TEXT = '186';
+
+function buildManualAirQualityState(aqi: number, cityQuery: string): AirQualityState {
+  const cat = classifyUsEpaAqi(aqi);
+  return {
+    aqi,
+    categoryId: cat.id,
+    categoryLabel: cat.label,
+    pm25: null,
+    pm10: null,
+    origin: 'manual',
+    sourceName: 'Manual Demo Input',
+    locationLabel: `${cityQuery} (Manual Demo)`,
+    updatedAt: new Date().toISOString(),
+    isStale: false,
+  };
+}
+
 function getCurrentClockString(): string {
   const now = new Date();
   const hh = String(now.getHours()).padStart(2, '0');
@@ -45,19 +64,23 @@ function buildUnavailableAqi(locationLabel: string): AirQualityState {
   };
 }
 
+/**
+ * Root client workspace coordinating outdoor AQI state, household context,
+ * deterministic recommendation evaluation, and contextual AI chat.
+ */
 export function AirAwareWorkspace({ disableInitialFetch = false }: AirAwareWorkspaceProps) {
   const scenarios = useMemo(() => getDemoScenarios(), []);
 
-  const [cityQuery, setCityQuery] = useState('Bengaluru');
+  const [cityQuery, setCityQuery] = useState(DEFAULT_CITY);
   const [isManualMode, setIsManualMode] = useState(false);
-  const [manualAqiText, setManualAqiText] = useState('186');
+  const [manualAqiText, setManualAqiText] = useState(DEFAULT_MANUAL_AQI_TEXT);
   const [manualAqiError, setManualAqiError] = useState<string | null>(null);
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
   const [isFetchingAqi, setIsFetchingAqi] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
   const [airQuality, setAirQuality] = useState<AirQualityState>(() =>
-    buildUnavailableAqi('Bengaluru')
+    buildUnavailableAqi(DEFAULT_CITY)
   );
 
   const [householdContext, setHouseholdContext] = useState<HouseholdContext>(() => {
@@ -151,20 +174,8 @@ export function AirAwareWorkspace({ disableInitialFetch = false }: AirAwareWorks
       const check = validateAqiValue(manualAqiText);
       if (check.valid) {
         capturePreviousSnapshot();
-        const cat = classifyUsEpaAqi(check.value);
         setManualAqiError(null);
-        setAirQuality({
-          aqi: check.value,
-          categoryId: cat.id,
-          categoryLabel: cat.label,
-          pm25: null,
-          pm10: null,
-          origin: 'manual',
-          sourceName: 'Manual Demo Input',
-          locationLabel: `${cityQuery} (Manual Demo)`,
-          updatedAt: new Date().toISOString(),
-          isStale: false,
-        });
+        setAirQuality(buildManualAirQualityState(check.value, cityQuery));
       } else {
         setManualAqiError(check.error);
       }
@@ -183,19 +194,7 @@ export function AirAwareWorkspace({ disableInitialFetch = false }: AirAwareWorks
     }
     setManualAqiError(null);
     capturePreviousSnapshot();
-    const cat = classifyUsEpaAqi(check.value);
-    setAirQuality({
-      aqi: check.value,
-      categoryId: cat.id,
-      categoryLabel: cat.label,
-      pm25: null,
-      pm10: null,
-      origin: 'manual',
-      sourceName: 'Manual Demo Input',
-      locationLabel: `${cityQuery} (Manual Demo)`,
-      updatedAt: new Date().toISOString(),
-      isStale: false,
-    });
+    setAirQuality(buildManualAirQualityState(check.value, cityQuery));
   }
 
   function handleSelectScenario(scenario: DemoScenario) {

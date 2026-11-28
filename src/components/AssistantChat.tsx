@@ -26,6 +26,7 @@ const QUICK_QUESTIONS = [
   'Why did you give this recommendation?',
 ];
 
+/** Conversational AI assistant panel with quick prompts, context summary, and accessible message log. */
 export function AssistantChat({
   messages,
   onSendMessage,
