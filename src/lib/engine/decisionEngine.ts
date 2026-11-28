@@ -8,6 +8,20 @@ import type {
   Vulnerability,
 } from './types';
 
+// ---------------------------------------------------------------------------
+// Decision-engine AQI thresholds (US EPA scale 0–500)
+// ---------------------------------------------------------------------------
+/** AQI at which the USG (Unhealthy for Sensitive Groups) band begins. */
+const AQI_USG_THRESHOLD = 101;
+/** AQI at which all households face elevated risk (Unhealthy band). */
+const AQI_HIGH_THRESHOLD = 151;
+/** AQI at which urgency escalates to critical (Very Unhealthy band). */
+const AQI_CRITICAL_THRESHOLD = 201;
+/** AQI boundary above which the moderate-caution band applies for non-vulnerable households. */
+const AQI_MODERATE_CAUTION_THRESHOLD = 75;
+/** Minimum absolute AQI change that triggers a "conditions worsened/improved" delta message. */
+const AQI_DELTA_SIGNIFICANT = 25;
+
 const NO_INDOOR_SENSOR_DISCLAIMER =
   'Guidance only (not medical advice). AirAware Home does not measure indoor air directly without an indoor sensor.';
 
@@ -45,10 +59,10 @@ function buildDeltaMessage(
 
   if (prevAqi !== null && nextAqi !== null) {
     const diff = nextAqi - prevAqi;
-    if (diff <= -25 || (previous.categoryLabel !== airQuality.categoryLabel && diff < 0)) {
+    if (diff <= -AQI_DELTA_SIGNIFICANT || (previous.categoryLabel !== airQuality.categoryLabel && diff < 0)) {
       return `Conditions improved: outdoor AQI dropped from ${prevAqi} (${previous.categoryLabel}) to ${nextAqi} (${airQuality.categoryLabel}). Prior outdoor-sealing restrictions have been updated to: "${headline}"`;
     }
-    if (diff >= 25 || (previous.categoryLabel !== airQuality.categoryLabel && diff > 0)) {
+    if (diff >= AQI_DELTA_SIGNIFICANT || (previous.categoryLabel !== airQuality.categoryLabel && diff > 0)) {
       return `Conditions worsened: outdoor AQI rose from ${prevAqi} (${previous.categoryLabel}) to ${nextAqi} (${airQuality.categoryLabel}). Action shifted to: "${headline}"`;
     }
   }
@@ -94,7 +108,7 @@ export function evaluateRecommendation(
 
   // Step 1 & 3: Active indoor smoke / cooking safety override (highest action priority)
   if (context.indoorActivity === 'smoke') {
-    const isOutdoorPoor = airQuality.aqi !== null && airQuality.aqi >= 101;
+    const isOutdoorPoor = airQuality.aqi !== null && airQuality.aqi >= AQI_USG_THRESHOLD;
     const headline = 'Stop the smoke source and vent fumes outdoors immediately';
     const supportingActions = [
       'Extinguish or remove the indoor smoke source immediately (tobacco, incense, burnt food, or charring).',
@@ -137,7 +151,7 @@ export function evaluateRecommendation(
   }
 
   if (context.indoorActivity === 'cooking') {
-    const isOutdoorPoor = airQuality.aqi !== null && airQuality.aqi >= 101;
+    const isOutdoorPoor = airQuality.aqi !== null && airQuality.aqi >= AQI_USG_THRESHOLD;
     const headline = 'Control cooking fumes and run exhaust ventilation';
     const supportingActions = [
       'Turn on your kitchen range hood or exhaust fan vented to the outside while cooking.',
@@ -222,11 +236,11 @@ export function evaluateRecommendation(
 
   const aqi = airQuality.aqi;
   const isHighOutdoorRisk =
-    aqi >= 151 || (aqi >= 101 && isVulnerable);
+    aqi >= AQI_HIGH_THRESHOLD || (aqi >= AQI_USG_THRESHOLD && isVulnerable);
   const isModerateCaution =
     !isHighOutdoorRisk &&
-    ((aqi >= 101 && !isVulnerable) ||
-      (aqi > 75 && (context.vulnerabilities.includes('respiratory') || isRushHour)));
+    ((aqi >= AQI_USG_THRESHOLD && !isVulnerable) ||
+      (aqi > AQI_MODERATE_CAUTION_THRESHOLD && (context.vulnerabilities.includes('respiratory') || isRushHour)));
 
   // Step 4 & 5A: High outdoor pollution (or USG for vulnerable households)
   if (isHighOutdoorRisk) {
@@ -252,7 +266,7 @@ export function evaluateRecommendation(
         {
           primaryActionId: 'close_windows',
           headline,
-          urgency: aqi >= 201 ? 'critical' : 'high',
+          urgency: aqi >= AQI_CRITICAL_THRESHOLD ? 'critical' : 'high',
           confidence: 'high',
           supportingActions,
           reasoningFactors: [
@@ -288,7 +302,7 @@ export function evaluateRecommendation(
         {
           primaryActionId: 'run_purifier',
           headline,
-          urgency: aqi >= 201 ? 'critical' : 'high',
+          urgency: aqi >= AQI_CRITICAL_THRESHOLD ? 'critical' : 'high',
           confidence: 'high',
           supportingActions: [
             'Keep exterior windows closed to maintain an indoor clean-air barrier.',
@@ -330,7 +344,7 @@ export function evaluateRecommendation(
       {
         primaryActionId: 'defer_ventilation_and_protect',
         headline,
-        urgency: aqi >= 201 ? 'critical' : 'high',
+        urgency: aqi >= AQI_CRITICAL_THRESHOLD ? 'critical' : 'high',
         confidence: 'high',
         supportingActions: [
           ...(context.ventilationNeeded

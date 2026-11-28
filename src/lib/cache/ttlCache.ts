@@ -36,6 +36,7 @@ export class TtlCache<T> {
     this.store.set(key, { value, expiresAt: nowMs + this.ttlMs });
   }
 
+  /** Removes all entries from the cache immediately. */
   clear(): void {
     this.store.clear();
   }

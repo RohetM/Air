@@ -61,6 +61,38 @@ Browser UI (React)
 - **Zero secrets in client code:** `GEMINI_API_KEY` is accessed strictly inside `src/app/api/assistant/route.ts`.
 - **Zero database / auth overhead:** Ephemeral client state; no personal data collected or stored.
 
+### Folder map
+
+```
+src/
+├── app/
+│   ├── api/
+│   │   ├── aqi/route.ts          # GET  /api/aqi  — geocoding + Open-Meteo + TTL cache
+│   │   └── assistant/route.ts    # POST /api/assistant — rate limit, Gemini call, fallback
+│   ├── layout.tsx                # Root HTML shell, skip-nav link, metadata
+│   └── page.tsx                  # Entry point — renders AirAwareWorkspace
+├── components/                   # Presentational React components (UI only)
+│   ├── AirAwareWorkspace.tsx     # Root stateful orchestrator
+│   ├── AqiSummaryCard.tsx        # Outdoor AQI display + manual input
+│   ├── AssistantChat.tsx         # Conversational AI chat panel
+│   ├── ContextPanel.tsx          # Household context controls
+│   ├── HeaderBar.tsx             # City search + mode toggle + scenario buttons
+│   ├── ReasoningPanel.tsx        # Collapsible decision factors display
+│   └── RecommendationCard.tsx    # Primary action card + delta banner
+└── lib/
+    ├── ai/
+    │   ├── outputValidator.ts    # Strips HTML, blocks unsafe medical/AQI claims
+    │   └── promptBuilder.ts     # System prompt + context JSON for Gemini
+    ├── cache/ttlCache.ts        # Bounded in-memory TTL cache
+    ├── engine/
+    │   ├── decisionEngine.ts    # 7-step deterministic recommendation logic
+    │   ├── epaStandards.ts      # US EPA AQI categories + stale-data check
+    │   ├── fallbackResponder.ts # Deterministic 5-part chat reply (no API needed)
+    │   ├── types.ts             # Shared domain types (framework-agnostic)
+    │   └── validation.ts        # Input validators for AQI, city, question, context
+    └── scenarios.ts             # Three built-in demo scenarios for judges
+```
+
 ---
 
 ## Setup Instructions

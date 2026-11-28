@@ -11,6 +11,12 @@ const compat = new FlatCompat({
 
 const eslintConfig = [
   ...compat.extends('next/core-web-vitals', 'next/typescript'),
+  {
+    rules: {
+      // Prevent accidental console.log / console.warn left in production code.
+      'no-console': 'error',
+    },
+  },
 ];
 
 export default eslintConfig;

@@ -11,10 +11,23 @@ import {
   validateUserQuestion,
 } from '@/lib/engine/validation';
 
-const RATE_WINDOW_MS = 60 * 1000;
+/** Sliding window duration for the per-IP rate limiter. */
+const RATE_WINDOW_MS = 60 * 1_000;
+/** Maximum chat requests allowed per IP within {@link RATE_WINDOW_MS}. */
 const RATE_MAX_REQUESTS = 25;
+
+/** Abort timeout for Gemini API calls (ms). */
+const GEMINI_TIMEOUT_MS = 15_000;
+/** Maximum tokens the model may emit in one assistant response. */
+const GEMINI_MAX_OUTPUT_TOKENS = 1_200;
+/** Default model when GEMINI_MODEL env var is absent. */
+const DEFAULT_GEMINI_MODEL = 'gemini-3.1-flash-lite';
+/** Sentinel that indicates no real key has been configured. */
+const PLACEHOLDER_API_KEY = 'your_gemini_api_key_here';
+
 const requestLog = new Map<string, number[]>();
 
+/** Validates and slides the per-IP request window; returns true if the client is over the limit. */
 function isRateLimited(clientKey: string, nowMs: number = Date.now()): boolean {
   const timestamps = (requestLog.get(clientKey) ?? []).filter(
     (ts) => nowMs - ts < RATE_WINDOW_MS
@@ -28,6 +41,7 @@ function isRateLimited(clientKey: string, nowMs: number = Date.now()): boolean {
   return false;
 }
 
+/** Parses and type-narrows the raw `airQuality` field from an assistant request body. */
 function parseAirQualityBody(raw: unknown): AirQualityState | null {
   if (!raw || typeof raw !== 'object') return null;
   const candidate = raw as Record<string, unknown>;
@@ -82,7 +96,7 @@ async function callGeminiApi(
   userPrompt: string
 ): Promise<string | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
   try {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
@@ -104,7 +118,7 @@ async function callGeminiApi(
         ],
         generationConfig: {
           temperature: 0.3,
-          maxOutputTokens: 1200,
+          maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
         },
       }),
     });
@@ -175,7 +189,7 @@ export async function POST(request: NextRequest) {
   );
 
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-  const isPlaceholderKey = !apiKey || apiKey === 'your_gemini_api_key_here';
+  const isPlaceholderKey = !apiKey || apiKey === PLACEHOLDER_API_KEY;
 
   if (isPlaceholderKey || isRateLimited(clientIp)) {
     return NextResponse.json({
@@ -185,7 +199,7 @@ export async function POST(request: NextRequest) {
     });
   }
 
-  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.1-flash-lite';
+  const model = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
   const rawAiText = await callGeminiApi(apiKey, model, buildUserPromptMessage(payload));
   const validated = validateAndSanitizeAiResponse(rawAiText, payload);
 

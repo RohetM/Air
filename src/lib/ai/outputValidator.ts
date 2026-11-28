@@ -4,6 +4,11 @@ export type OutputValidationResult =
   | { valid: true; sanitizedText: string }
   | { valid: false; reason: string };
 
+/** Minimum acceptable length for a sanitized AI response (chars). */
+const MIN_RESPONSE_LENGTH = 20;
+/** Maximum acceptable length for a sanitized AI response (chars). */
+const MAX_RESPONSE_LENGTH = 2_500;
+
 const UNSAFE_MEDICAL_PATTERNS: RegExp[] = [
   /\bguarantees?\s+(your\s+)?(complete\s+)?safety\b/i,
   /\bmedical\s+diagnosis\b/i,
@@ -26,7 +31,7 @@ export function validateAndSanitizeAiResponse(
   }
 
   const stripped = rawText.replace(/<[^>]*>/g, '').trim();
-  if (stripped.length < 20 || stripped.length > 2500) {
+  if (stripped.length < MIN_RESPONSE_LENGTH || stripped.length > MAX_RESPONSE_LENGTH) {
     return { valid: false, reason: 'Response length out of acceptable bounds.' };
   }
 
