@@ -2,6 +2,8 @@
 
 **Challenge:** PromptWars Challenge 06 — Urban Air Quality Assistant
 
+🌐 **Live Demo:** [https://air-five-theta.vercel.app/](https://air-five-theta.vercel.app/)
+
 AirAware Home transforms outdoor air-quality measurements and your real-time household context into clear, safe, prioritized actions—explaining *why* each recommendation was chosen and adapting immediately as conditions change.
 
 ---
